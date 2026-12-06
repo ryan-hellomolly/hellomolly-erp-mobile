@@ -64,8 +64,8 @@ Use `npx expo run:ios` or `npx expo run:android` for a local native build. Verif
 ## Smoke test
 
 1. Open **Sign in with email and password**, then sign in with the ERP test account. Confirm the app shows the account's name from `GET /api/auth/me`.
-2. Open **My tasks**. Use an account that owns an unfinished sample or order scheduling task due within the displayed window to verify its document code, node name, and planned date. An account with access but no matching tasks sees an empty list.
-3. Open **Scan samples**. Type a known sample order or style code first, then grant camera access and scan a printed ERP Code 128 label. Use a label from the ERP environment you are connected to. Compare the order and transfer status with the web ERP.
+2. Open the **Tasks** tab. Use an account that owns an unfinished sample or order scheduling task due within the displayed window to verify its document code, node name, and planned date. An account with access but no matching tasks sees an empty list.
+3. Open the **Search** tab and type a known sample order or style code. Then open the **Scan** tab, grant camera access and scan a printed ERP Code 128 label. Open **View details** on the result. Use a label from the ERP environment you are connected to. Compare the order and transfer status with the web ERP.
 4. Sign out and confirm the sign-in screen returns. Repeat the task and scan checks with an account missing the relevant permissions and confirm access is denied.
 
 | API                               | Purpose                                 |

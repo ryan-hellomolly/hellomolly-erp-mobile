@@ -1,96 +1,212 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { router } from "expo-router";
 import { Pressable, StyleSheet, Text, View } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
-import { Tasks } from "../../../Workspace";
+import {
+  bucketLabel,
+  bucketTone,
+  EmptyRow,
+  TaskRow,
+  useTasks,
+  type Bucket,
+} from "../../../Workspace";
 import { api, useSession } from "../../../session";
-import { Avatar, Page, colors, ui } from "../../../theme";
+import {
+  Avatar,
+  colors,
+  Group,
+  ios,
+  IosScreen,
+  tones,
+  ui,
+  type Tone,
+} from "../../../theme";
 
 export default function Home() {
   const { session, locale, renew } = useSession();
-  if (!session) return null;
   const zh = locale === "zh-CN";
-  const name = session.account.displayName.trim().split(/\s+/)[0];
-  const shortcuts = [
-    { route: "/search", icon: "search-outline", title: zh ? "查询" : "Search" },
-    { route: "/scan", icon: "scan-outline", title: zh ? "扫码" : "Scan" },
-    { route: "/tasks", icon: "checkbox-outline", title: zh ? "待办" : "Tasks" },
+  const { tasks, error, refreshing, reload } = useTasks({
+    api,
+    token: session?.accessToken ?? "",
+    onExpired: renew,
+    zh,
+  });
+  if (!session) return null;
+  const today = new Date().toLocaleDateString(zh ? "zh-CN" : "en-AU", {
+    month: "long",
+    day: "numeric",
+    weekday: "long",
+  });
+  const count = (bucket?: Bucket) =>
+    tasks
+      ? tasks.filter((task) => !bucket || task.bucket === bucket).length
+      : "—";
+  const metrics: { bucket?: Bucket; label: string; tone: Tone }[] = [
     {
-      route: "/account",
-      icon: "person-circle-outline",
-      title: zh ? "账户" : "Account",
+      bucket: "OVERDUE",
+      label: bucketLabel("OVERDUE", zh, true),
+      tone: bucketTone.OVERDUE,
     },
-  ] as const;
+    {
+      bucket: "TODAY",
+      label: bucketLabel("TODAY", zh, true),
+      tone: bucketTone.TODAY,
+    },
+    {
+      bucket: "UPCOMING",
+      label: bucketLabel("UPCOMING", zh, true),
+      tone: bucketTone.UPCOMING,
+    },
+    { label: zh ? "全部待办" : "All tasks", tone: "neutral" },
+  ];
+  const preview = tasks?.slice(0, 3);
 
   return (
-    <SafeAreaView
-      edges={["top", "left", "right"]}
-      style={{ flex: 1, backgroundColor: colors.paper }}
+    <IosScreen
+      kicker={today}
+      title={zh ? "工作台" : "Workspace"}
+      refreshing={refreshing}
+      onRefresh={reload}
+      accessory={
+        <Pressable
+          accessibilityRole="link"
+          accessibilityLabel={zh ? "我的账户" : "My account"}
+          hitSlop={6}
+          onPress={() => router.navigate("/account")}
+        >
+          <Avatar name={session.account.displayName} size={40} />
+        </Pressable>
+      }
     >
-      <Page>
-        <View style={styles.masthead}>
-          <View style={styles.signature}>
-            <Text accessibilityLabel="Hello Molly" style={ui.brand}>
-              HELLO MOLLY
-            </Text>
-            <Text style={styles.kicker}>{zh ? "工作台" : "WORKSPACE"}</Text>
-          </View>
+      <Pressable
+        accessibilityRole="search"
+        accessibilityLabel={zh ? "查询样板单号或款号" : "Search sample codes"}
+        style={styles.search}
+        onPress={() => router.navigate("/search")}
+      >
+        <Ionicons name="search" size={18} color={ios.secondary} />
+        <Text style={styles.searchText}>
+          {zh ? "样板单号或款号" : "Sample order or style code"}
+        </Text>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={zh ? "扫码" : "Scan label"}
+          hitSlop={10}
+          onPress={() => router.navigate("/scan")}
+        >
+          <Ionicons name="scan-outline" size={22} color={colors.accent} />
+        </Pressable>
+      </Pressable>
+
+      <View style={styles.metrics}>
+        {metrics.map((metric) => (
+          <Pressable
+            key={metric.label}
+            accessibilityRole="link"
+            style={({ pressed }) => [styles.metric, pressed && ui.dim]}
+            onPress={() =>
+              router.navigate({
+                pathname: "/tasks",
+                params: { bucket: metric.bucket ?? "ALL" },
+              })
+            }
+          >
+            <View style={styles.metricLabelRow}>
+              <View
+                style={[
+                  styles.dot,
+                  { backgroundColor: tones[metric.tone].dot },
+                ]}
+              />
+              <Text
+                style={[styles.metricLabel, { color: tones[metric.tone].ink }]}
+              >
+                {metric.label}
+              </Text>
+            </View>
+            <Text style={styles.metricValue}>{count(metric.bucket)}</Text>
+          </Pressable>
+        ))}
+      </View>
+
+      <View style={{ gap: 8 }}>
+        <View style={styles.sectionRow}>
+          <Text accessibilityRole="header" style={styles.sectionTitle}>
+            {zh ? "我的待办" : "My tasks"}
+          </Text>
           <Pressable
             accessibilityRole="link"
-            accessibilityLabel={zh ? "个人账户" : "My account"}
-            onPress={() => router.navigate("/account")}
+            hitSlop={8}
+            onPress={() =>
+              router.navigate({ pathname: "/tasks", params: { bucket: "ALL" } })
+            }
           >
-            <Avatar name={session.account.displayName} size={42} />
+            <Text style={styles.link}>{zh ? "全部" : "See all"}</Text>
           </Pressable>
         </View>
-        <Text accessibilityRole="header" style={[ui.title, styles.greeting]}>
-          {zh ? `你好，${name}` : `Hello, ${name}`}
-        </Text>
-        <Tasks
-          api={api}
-          token={session.accessToken}
-          onExpired={renew}
-          zh={zh}
-          summary
-          onViewAll={() => router.navigate("/tasks")}
-          shortcuts={
-            <View style={styles.shortcuts}>
-              {shortcuts.map(({ route, icon, title }) => (
-                <Pressable
-                  key={route}
-                  accessibilityRole="link"
-                  onPress={() => router.navigate(route)}
-                  style={styles.shortcut}
-                >
-                  <Ionicons name={icon} size={24} color={colors.accent} />
-                  <Text style={styles.shortcutLabel}>{title}</Text>
-                </Pressable>
-              ))}
-            </View>
-          }
-        />
-      </Page>
-    </SafeAreaView>
+        {error ? (
+          <Text accessibilityRole="alert" style={ui.error}>
+            {error}
+          </Text>
+        ) : null}
+        <Group>
+          {preview?.length === 0 ? (
+            <EmptyRow text={zh ? "暂无待办。" : "No tasks due."} />
+          ) : null}
+          {preview?.map((task, index) => (
+            <TaskRow
+              key={task.id}
+              task={task}
+              zh={zh}
+              last={index === preview.length - 1}
+              variant="icon"
+            />
+          ))}
+          {!tasks && !error ? (
+            <EmptyRow text={zh ? "加载中…" : "Loading…"} />
+          ) : null}
+        </Group>
+      </View>
+    </IosScreen>
   );
 }
+
 const styles = StyleSheet.create({
-  masthead: {
+  search: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    minHeight: 40,
+    paddingHorizontal: 10,
+    borderRadius: 10,
+    backgroundColor: ios.fill,
+  },
+  searchText: { flex: 1, fontSize: 17, color: ios.secondary },
+  metrics: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
+  metric: {
+    flexBasis: "47%",
+    flexGrow: 1,
+    backgroundColor: ios.card,
+    borderRadius: 14,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    gap: 6,
+  },
+  metricLabelRow: { flexDirection: "row", alignItems: "center", gap: 6 },
+  dot: { width: 8, height: 8, borderRadius: 4 },
+  metricLabel: { fontSize: 13, fontWeight: "600" },
+  metricValue: {
+    fontSize: 30,
+    lineHeight: 34,
+    fontWeight: "700",
+    color: ios.label,
+    fontVariant: ["tabular-nums"],
+  },
+  sectionRow: {
     flexDirection: "row",
     justifyContent: "space-between",
-    alignItems: "center",
+    alignItems: "baseline",
+    paddingHorizontal: 4,
   },
-  signature: { gap: 4 },
-  kicker: { color: colors.muted, fontSize: 11, letterSpacing: 2.4 },
-  greeting: { fontSize: 32, lineHeight: 39, marginTop: 8 },
-  shortcuts: { flexDirection: "row", gap: 8, marginVertical: 5 },
-  shortcut: {
-    flex: 1,
-    minHeight: 78,
-    borderRadius: 14,
-    backgroundColor: colors.tint,
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 7,
-  },
-  shortcutLabel: { color: colors.ink, fontSize: 12, textAlign: "center" },
+  sectionTitle: { fontSize: 20, fontWeight: "700", color: ios.label },
+  link: { fontSize: 15, color: colors.accent },
 });
