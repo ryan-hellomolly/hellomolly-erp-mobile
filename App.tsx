@@ -18,7 +18,7 @@ export default function Login() {
   const zh = locale === "zh-CN";
   const [email, setEmail] = useState("");
   const [secret, setSecret] = useState("");
-  const [developer, setDeveloper] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
   const [handoff, setHandoff] = useState(false);
   const [error, setError] = useState("");
 
@@ -28,7 +28,19 @@ export default function Login() {
       await action();
     } catch (failure) {
       const code = failure instanceof Error ? failure.message : "";
-      if (code === "HTTP_401" || code === "SSO_FAILED") {
+      if (code === "SSO_REQUIRED") {
+        setError(
+          zh
+            ? "此账号需要使用 Google 登录。"
+            : "This account must sign in with Google.",
+        );
+      } else if (code === "HTTP_401" && showPassword && !handoff) {
+        setError(
+          zh
+            ? "邮箱或密码错误，或账号已停用。"
+            : "Invalid email or password, or the account is disabled.",
+        );
+      } else if (code === "HTTP_401" || code === "SSO_FAILED") {
         setError(
           zh
             ? "无法登录。请确认账号已获 ERP 授权。"
@@ -151,6 +163,75 @@ export default function Login() {
             {zh ? "使用 Google 登录" : "Continue with Google"}
           </Text>
         </Pressable>
+        {passwordEnabled ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityState={{ expanded: showPassword, disabled: busy }}
+            onPress={() => {
+              setShowPassword(!showPassword);
+              setSecret("");
+              setError("");
+            }}
+            disabled={busy}
+            style={styles.passwordOption}
+          >
+            <Ionicons name="key-outline" size={18} color={colors.accent} />
+            <Text style={styles.passwordOptionLabel}>
+              {showPassword
+                ? zh
+                  ? "收起账号密码登录"
+                  : "Hide password sign-in"
+                : zh
+                  ? "使用账号密码登录"
+                  : "Sign in with email and password"}
+            </Text>
+            <Ionicons
+              name={showPassword ? "chevron-up" : "chevron-down"}
+              size={16}
+              color={colors.accent}
+            />
+          </Pressable>
+        ) : null}
+        {showPassword ? (
+          <Card>
+            <TextInput
+              style={ui.input}
+              placeholder={zh ? "邮箱" : "Email"}
+              accessibilityLabel={zh ? "邮箱" : "Email"}
+              autoCapitalize="none"
+              keyboardType="email-address"
+              autoComplete="email"
+              value={email}
+              onChangeText={setEmail}
+              editable={!busy}
+            />
+            <TextInput
+              style={ui.input}
+              placeholder={zh ? "密码" : "Password"}
+              accessibilityLabel={zh ? "密码" : "Password"}
+              secureTextEntry
+              autoComplete="current-password"
+              value={secret}
+              onChangeText={setSecret}
+              editable={!busy}
+              onSubmitEditing={() => {
+                if (!busy && email.trim() && secret)
+                  void submit(() => password(email.trim(), secret));
+              }}
+            />
+            <Action
+              label={zh ? "登录" : "Sign in"}
+              busy={busy}
+              unavailable={!email.trim() || !secret}
+              onPress={() => void submit(() => password(email.trim(), secret))}
+            />
+          </Card>
+        ) : null}
+        {error ? (
+          <Text accessibilityRole="alert" style={ui.error}>
+            {error}
+          </Text>
+        ) : null}
         <Text style={styles.note}>
           {zh
             ? "仅限已获授权的团队成员。"
@@ -173,59 +254,6 @@ export default function Login() {
             </Pressable>
           ))}
         </View>
-        {passwordEnabled ? (
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => setDeveloper(!developer)}
-            disabled={busy}
-          >
-            <Text style={styles.note}>
-              {developer
-                ? zh
-                  ? "收起测试登录"
-                  : "Hide test login"
-                : zh
-                  ? "本地测试登录"
-                  : "Local test login"}
-            </Text>
-          </Pressable>
-        ) : null}
-        {developer ? (
-          <Card>
-            <TextInput
-              style={ui.input}
-              placeholder={zh ? "邮箱" : "Email"}
-              accessibilityLabel={zh ? "邮箱" : "Email"}
-              autoCapitalize="none"
-              keyboardType="email-address"
-              autoComplete="email"
-              value={email}
-              onChangeText={setEmail}
-              editable={!busy}
-            />
-            <TextInput
-              style={ui.input}
-              placeholder={zh ? "密码" : "Password"}
-              accessibilityLabel={zh ? "密码" : "Password"}
-              secureTextEntry
-              autoComplete="current-password"
-              value={secret}
-              onChangeText={setSecret}
-              editable={!busy}
-            />
-            <Action
-              label={zh ? "登录测试环境" : "Sign in to test ERP"}
-              busy={busy}
-              unavailable={!email.trim() || !secret}
-              onPress={() => void submit(() => password(email.trim(), secret))}
-            />
-          </Card>
-        ) : null}
-        {error ? (
-          <Text accessibilityRole="alert" style={ui.error}>
-            {error}
-          </Text>
-        ) : null}
       </View>
     </ScrollView>
   );
@@ -286,6 +314,18 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   googleLabel: { color: colors.ink, fontSize: 16, fontWeight: "700" },
+  passwordOption: {
+    minHeight: 44,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+  },
+  passwordOptionLabel: {
+    color: colors.accent,
+    fontSize: 14,
+    fontWeight: "600",
+  },
   note: {
     textAlign: "center",
     color: colors.muted,

@@ -18,8 +18,7 @@ const baseUrl = process.env.EXPO_PUBLIC_ERP_URL || "http://localhost:3000";
 export const api = createAuthClient(baseUrl);
 const key = "hm-erp-session";
 const native = Platform.OS !== "web";
-export const passwordEnabled =
-  __DEV__ && process.env.EXPO_PUBLIC_ENABLE_DEV_PASSWORD === "1";
+export const passwordEnabled = __DEV__ || baseUrl.startsWith("https://");
 export const googleEnabled =
   native &&
   Constants.executionEnvironment !== ExecutionEnvironment.StoreClient &&
