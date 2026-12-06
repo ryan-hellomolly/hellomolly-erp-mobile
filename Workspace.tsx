@@ -1,27 +1,12 @@
-import { CameraView, useCameraPermissions } from "expo-camera";
-import { LinearGradient } from "expo-linear-gradient";
-import { useFocusEffect } from "expo-router";
-import {
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react";
-import {
-  ActivityIndicator,
-  Button,
-  Pressable,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from "react-native";
-import type { createAuthClient, SampleResult, Task } from "./auth";
-import { colors, ui } from "./theme";
+import Ionicons from "@expo/vector-icons/Ionicons";
+import { useCallback, useEffect, useState } from "react";
+import { StyleSheet, Text, View } from "react-native";
+import type { createAuthClient, Task } from "./auth";
+import { ios, Pill, tones, type Tone } from "./theme";
 
-type Props = {
-  api: ReturnType<typeof createAuthClient>;
+export type Api = ReturnType<typeof createAuthClient>;
+export type Props = {
+  api: Api;
   token: string;
   onExpired: () => void;
   zh: boolean;
@@ -32,18 +17,26 @@ const statusLabels: Record<string, [string, string]> = {
   PENDING_REVIEW: ["待审核", "Pending review"],
   APPROVED: ["已审核", "Approved"],
   REJECTED: ["已驳回", "Rejected"],
-  IN_TRANSIT: ["在途", "In transit"],
+  IN_TRANSIT: ["运输中", "In transit"],
   PARTIAL: ["部分签收", "Partially received"],
   RECEIVED: ["已签收", "Received"],
   LOST: ["遗失", "Lost"],
   CANCELLED: ["已取消", "Cancelled"],
 };
 
-function statusLabel(status: string, zh: boolean) {
+export function statusLabel(status: string, zh: boolean) {
   return statusLabels[status]?.[zh ? 0 : 1] ?? status;
 }
 
-function errorMessage(error: unknown, zh: boolean) {
+export function statusTone(status: string): Tone {
+  if (status === "REJECTED" || status === "LOST") return "overdue";
+  if (status === "APPROVED" || status === "RECEIVED") return "done";
+  if (status === "IN_TRANSIT" || status === "PARTIAL") return "upcoming";
+  if (status === "CANCELLED") return "neutral";
+  return "today";
+}
+
+export function errorMessage(error: unknown, zh: boolean) {
   const code = error instanceof Error ? error.message : "";
   if (code === "HTTP_403")
     return zh ? "当前账号没有访问权限。" : "Your account does not have access.";
@@ -56,427 +49,155 @@ function errorMessage(error: unknown, zh: boolean) {
     : "Could not load the data. Please try again.";
 }
 
-export function Tasks({
-  api,
-  token,
-  onExpired,
-  zh,
-  summary,
-  shortcuts,
-  onViewAll,
-}: Props & {
-  summary?: boolean;
-  shortcuts?: ReactNode;
-  onViewAll?: () => void;
-}) {
+export type Bucket = Task["bucket"];
+export const bucketTone: Record<Bucket, Tone> = {
+  OVERDUE: "overdue",
+  TODAY: "today",
+  UPCOMING: "upcoming",
+};
+export function bucketLabel(bucket: Bucket, zh: boolean, long?: boolean) {
+  if (bucket === "OVERDUE") return zh ? "逾期" : "Overdue";
+  if (bucket === "TODAY")
+    return zh ? (long ? "今天到期" : "今天") : long ? "Due today" : "Today";
+  return zh ? "临期" : "Upcoming";
+}
+
+export function useTasks({ api, token, onExpired, zh }: Props) {
   const [tasks, setTasks] = useState<Task[] | null>(null);
   const [error, setError] = useState("");
+  const [refreshing, setRefreshing] = useState(false);
   const [revision, setRevision] = useState(0);
   useEffect(() => {
     let active = true;
     api
       .getTasks(token)
       .then(({ tasks }) => {
-        if (active) {
-          setTasks(tasks);
-          setError("");
-        }
+        if (!active) return;
+        setTasks(tasks);
+        setError("");
       })
       .catch((failure: unknown) => {
         if (!active) return;
         if (failure instanceof Error && failure.message === "HTTP_401")
           onExpired();
         else setError(errorMessage(failure, zh));
+      })
+      .finally(() => {
+        if (active) setRefreshing(false);
       });
     return () => {
       active = false;
     };
   }, [api, token, onExpired, zh, revision]);
+  const reload = useCallback(() => {
+    setRefreshing(true);
+    setRevision((value) => value + 1);
+  }, []);
+  return { tasks, error, refreshing, reload };
+}
 
-  const labels = {
-    OVERDUE: { text: zh ? "逾期" : "Overdue", tone: "#F6E2E8", ink: "#803B54" },
-    TODAY: { text: zh ? "今天" : "Today", tone: "#F7ECE4", ink: "#765343" },
-    UPCOMING: {
-      text: zh ? "临期" : "Upcoming",
-      tone: "#E8EBE6",
-      ink: "#4F6151",
-    },
-  };
-  const attention = tasks?.filter((task) => task.bucket !== "UPCOMING").length;
-  const rows = summary ? tasks?.slice(0, 3) : tasks;
+function taskIcon(task: Task): React.ComponentProps<typeof Ionicons>["name"] {
+  const name = `${task.nodeName} ${task.nodeNameEn}`.toLowerCase();
+  if (/寄|运|ship|send|deliver/.test(name)) return "paper-plane-outline";
+  if (/仓|warehouse|receiv/.test(name)) return "cube-outline";
+  if (/样衣|sample|fit/.test(name)) return "shirt-outline";
+  return "document-text-outline";
+}
+
+function shortDate(planDate: string) {
+  const match = /^\d{4}-(\d{2})-(\d{2})/.exec(planDate);
+  return match ? `${match[1]}/${match[2]}` : planDate;
+}
+
+// One row in an inset grouped list. `variant="icon"` shows a tinted node icon
+// and a status pill (home); `variant="date"` shows the plan date (tasks tab).
+export function TaskRow({
+  task,
+  zh,
+  last,
+  variant,
+}: {
+  task: Task;
+  zh: boolean;
+  last: boolean;
+  variant: "icon" | "date";
+}) {
+  const tone = tones[bucketTone[task.bucket]];
+  const meta = [task.documentCode, task.styleCode]
+    .concat(variant === "icon" ? [shortDate(task.planDate)] : [])
+    .filter(Boolean)
+    .join(" · ");
   return (
-    <View style={styles.stack}>
-      {summary ? (
-        <>
-          <LinearGradient
-            colors={["#995169", "#AD667E"]}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 1 }}
-            style={styles.metrics}
-          >
-            <View style={styles.metric}>
-              <Text style={styles.value}>{tasks?.length ?? "—"}</Text>
-              <Text style={styles.metricLabel}>
-                {zh ? "待处理" : "Open tasks"}
-              </Text>
-            </View>
-            <View style={styles.metricDivider} />
-            <View style={styles.metric}>
-              <Text style={styles.value}>{attention ?? "—"}</Text>
-              <Text style={styles.metricLabel}>
-                {zh ? "需要关注" : "Need attention"}
-              </Text>
-            </View>
-          </LinearGradient>
-          {shortcuts}
-          <View style={styles.taskHeader}>
-            <Text
-              accessibilityRole="header"
-              style={[ui.title, styles.sectionTitle]}
-            >
-              {zh ? "我的待办" : "My tasks"}
-            </Text>
-            <Pressable accessibilityRole="link" hitSlop={8} onPress={onViewAll}>
-              <Text style={styles.link}>{zh ? "查看全部" : "View all"}</Text>
-            </Pressable>
-          </View>
-        </>
+    <View style={styles.row}>
+      {variant === "icon" ? (
+        <View style={[styles.iconTile, { backgroundColor: tone.bg }]}>
+          <Ionicons name={taskIcon(task)} size={19} color={tone.ink} />
+        </View>
       ) : null}
-      {error ? (
-        <Text accessibilityRole="alert" style={ui.error}>
-          {error}
-        </Text>
-      ) : tasks === null ? (
-        <ActivityIndicator color={colors.accent} />
-      ) : null}
-      {rows?.length === 0 ? (
-        <View style={styles.list}>
-          <Text style={styles.empty}>
-            {zh ? "暂无待办。" : "No tasks due."}
+      <View style={[styles.rowBody, !last && styles.separator]}>
+        <View style={styles.rowCopy}>
+          <Text style={styles.rowTitle}>
+            {zh ? task.nodeName : task.nodeNameEn || task.nodeName}
           </Text>
+          <Text style={styles.rowMeta}>{meta}</Text>
         </View>
-      ) : null}
-      {rows?.length ? (
-        <View style={styles.list}>
-          {rows.map((task, index) => {
-            const label = labels[task.bucket];
-            return (
-              <View
-                key={task.id}
-                style={[styles.taskRow, index > 0 && styles.rowBorder]}
-              >
-                <View
-                  style={[styles.taskBar, { backgroundColor: label.ink }]}
-                />
-                <View style={styles.taskCopy}>
-                  <Text style={styles.taskName}>
-                    {zh ? task.nodeName : task.nodeNameEn || task.nodeName}
-                  </Text>
-                  <Text style={styles.taskMeta}>
-                    {[task.documentCode, task.styleCode, task.planDate]
-                      .filter(Boolean)
-                      .join(" · ")}
-                  </Text>
-                </View>
-                <Text
-                  style={[
-                    styles.pill,
-                    { backgroundColor: label.tone, color: label.ink },
-                  ]}
-                >
-                  {label.text}
-                </Text>
-              </View>
-            );
-          })}
-        </View>
-      ) : null}
-      {!summary || error ? (
-        <Button
-          color={colors.accent}
-          title={zh ? "刷新" : "Refresh"}
-          disabled={tasks === null && !error}
-          onPress={() => {
-            setTasks(null);
-            setError("");
-            setRevision((value) => value + 1);
-          }}
-        />
-      ) : null}
+        {variant === "icon" ? (
+          <Pill
+            label={bucketLabel(task.bucket, zh)}
+            tone={bucketTone[task.bucket]}
+          />
+        ) : (
+          <Text style={[styles.date, { color: tone.ink }]}>
+            {task.bucket === "TODAY"
+              ? bucketLabel("TODAY", zh)
+              : shortDate(task.planDate)}
+          </Text>
+        )}
+      </View>
     </View>
   );
 }
 
-export function Scan({
-  api,
-  token,
-  onExpired,
-  zh,
-  manual,
-}: Props & { manual?: boolean }) {
-  const [permission, requestPermission] = useCameraPermissions();
-  const [camera, setCamera] = useState(false);
-  useFocusEffect(useCallback(() => () => setCamera(false), []));
-  const [code, setCode] = useState("");
-  const [result, setResult] = useState<SampleResult | null>(null);
-  const [error, setError] = useState("");
-  const [loading, setLoading] = useState(false);
-  const pending = useRef(false);
-  const lookup = useCallback(
-    async (value: string) => {
-      if (pending.current || !value.trim()) return;
-      pending.current = true;
-      setCamera(false);
-      setCode(value.trim());
-      setError("");
-      setResult(null);
-      setLoading(true);
-      try {
-        setResult(await api.scanSample(value.trim(), token));
-      } catch (failure) {
-        if (failure instanceof Error && failure.message === "HTTP_401")
-          onExpired();
-        else setError(errorMessage(failure, zh));
-      } finally {
-        pending.current = false;
-        setLoading(false);
-      }
-    },
-    [api, token, onExpired, zh],
-  );
-
-  async function openCamera() {
-    try {
-      const status = permission?.granted
-        ? permission
-        : await requestPermission();
-      if (status.granted) {
-        setError("");
-        setCamera(true);
-      } else {
-        setError(
-          zh
-            ? "请在系统设置开启相机权限，或手输编号。"
-            : "Enable camera access in Settings or enter the code manually.",
-        );
-      }
-    } catch {
-      setError(
-        zh
-          ? "无法开启相机，请手输编号。"
-          : "Could not open the camera. Enter the code manually.",
-      );
-    }
-  }
-  const legs =
-    result?.kind === "SAMPLE_ORDER"
-      ? result.inTransit.length
-        ? result.inTransit
-        : result.lastLeg
-          ? [result.lastLeg]
-          : []
-      : [];
-  return (
-    <View style={styles.stack}>
-      <TextInput
-        style={styles.input}
-        value={code}
-        onChangeText={setCode}
-        editable={!loading}
-        maxLength={120}
-        autoCapitalize="characters"
-        autoCorrect={false}
-        onSubmitEditing={() => void lookup(code)}
-        placeholder={zh ? "输入样板单号或款号" : "Sample order or style code"}
-        accessibilityLabel={
-          zh ? "样板单号或款号" : "Sample order or style code"
-        }
-      />
-      <View style={styles.row}>
-        <Button
-          title={zh ? "查询" : "Look up"}
-          disabled={loading || !code.trim()}
-          onPress={() => void lookup(code)}
-        />
-        {!manual ? (
-          <Button
-            title={
-              camera
-                ? zh
-                  ? "关闭相机"
-                  : "Close camera"
-                : zh
-                  ? "扫码"
-                  : "Scan label"
-            }
-            disabled={loading}
-            onPress={() => (camera ? setCamera(false) : void openCamera())}
-          />
-        ) : null}
-      </View>
-      {camera ? (
-        <CameraView
-          style={styles.camera}
-          facing="back"
-          barcodeScannerSettings={{ barcodeTypes: ["code128"] }}
-          onBarcodeScanned={({ data }) => void lookup(data)}
-          onMountError={() => {
-            setCamera(false);
-            setError(
-              zh
-                ? "无法开启相机，请手输编号。"
-                : "Could not open the camera. Enter the code manually.",
-            );
-          }}
-        />
-      ) : null}
-      {loading ? <ActivityIndicator /> : null}
-      {error ? <Text accessibilityRole="alert">{error}</Text> : null}
-      {result?.kind === "STYLE" ? (
-        <View style={styles.stack}>
-          <Text style={styles.heading}>{result.style.code}</Text>
-          {result.orders.length === 0 ? (
-            <Text>
-              {zh ? "此款暂无样板单。" : "No sample orders for this style."}
-            </Text>
-          ) : null}
-          {result.orders.map((order) => (
-            <Button
-              key={order.id}
-              title={order.code}
-              onPress={() => void lookup(order.code)}
-            />
-          ))}
-        </View>
-      ) : null}
-      {result?.kind === "SAMPLE_ORDER" ? (
-        <View style={styles.stack}>
-          <View style={styles.card}>
-            <Text style={styles.heading}>{result.order.code}</Text>
-            <Text>
-              {[
-                result.order.style.code,
-                result.order.factory?.name,
-                statusLabel(result.order.status, zh),
-              ]
-                .filter(Boolean)
-                .join(" · ")}
-            </Text>
-          </View>
-          {result.milestones.sampleComplete ? (
-            <Text>
-              {zh ? "样衣完成" : "Sample complete"} ·{" "}
-              {result.milestones.sampleComplete.done
-                ? zh
-                  ? "已完成"
-                  : "Done"
-                : zh
-                  ? "未完成"
-                  : "Pending"}
-            </Text>
-          ) : null}
-          {result.milestones.transfer ? (
-            <Text>
-              {zh ? "样板进仓" : "Warehouse receipt"} ·{" "}
-              {result.milestones.transfer.done
-                ? zh
-                  ? "已完成"
-                  : "Done"
-                : zh
-                  ? "未完成"
-                  : "Pending"}
-            </Text>
-          ) : null}
-          {legs.length === 0 ? (
-            <Text>{zh ? "暂无流转记录。" : "No transfers recorded."}</Text>
-          ) : null}
-          {legs.map((leg) => (
-            <View key={leg.id} style={styles.card}>
-              <Text style={styles.heading}>
-                {leg.code} · {statusLabel(leg.status, zh)}
-              </Text>
-              <Text>
-                {[
-                  leg.fromLabel ||
-                    (!zh && leg.fromWarehouse?.nameEn) ||
-                    leg.fromWarehouse?.name ||
-                    leg.fromFactory?.name,
-                  leg.toLabel ||
-                    (!zh && leg.toWarehouse?.nameEn) ||
-                    leg.toWarehouse?.name ||
-                    leg.toFactory?.name,
-                ]
-                  .filter(Boolean)
-                  .join(" → ")}
-              </Text>
-            </View>
-          ))}
-        </View>
-      ) : null}
-    </View>
-  );
+export function EmptyRow({ text }: { text: string }) {
+  return <Text style={styles.empty}>{text}</Text>;
 }
 
 const styles = StyleSheet.create({
-  metrics: {
-    borderRadius: 16,
-    minHeight: 96,
-    padding: 15,
+  row: {
     flexDirection: "row",
     alignItems: "center",
+    gap: 12,
+    paddingLeft: 14,
+    minHeight: 60,
   },
-  metric: { flex: 1, paddingHorizontal: 12 },
-  metricDivider: { height: 48, width: 1, backgroundColor: "#FFFFFF6B" },
-  metricLabel: { color: "#FFFFFF", fontSize: 14 },
-  value: { color: "#FFFFFF", fontFamily: ui.title.fontFamily, fontSize: 35 },
-  taskHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
+  iconTile: {
+    width: 34,
+    height: 34,
+    borderRadius: 9,
     alignItems: "center",
+    justifyContent: "center",
   },
-  sectionTitle: { fontSize: 22, lineHeight: 30 },
-  link: { color: colors.accent },
-  list: {
-    backgroundColor: colors.white,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: colors.line,
-    overflow: "hidden",
-  },
-  taskRow: {
+  rowBody: {
+    flex: 1,
+    minWidth: 0,
     flexDirection: "row",
     alignItems: "center",
-    gap: 11,
-    paddingHorizontal: 12,
-    paddingVertical: 11,
+    gap: 10,
+    paddingVertical: 10,
+    paddingRight: 14,
+    alignSelf: "stretch",
   },
-  rowBorder: { borderTopWidth: 1, borderColor: colors.line },
-  taskBar: { width: 3, height: 26, borderRadius: 2 },
-  taskCopy: { flex: 1, gap: 3 },
-  taskName: { color: colors.ink, fontSize: 14, fontWeight: "700" },
-  taskMeta: { color: colors.muted, fontSize: 12 },
-  pill: {
-    fontSize: 11,
-    paddingHorizontal: 9,
-    paddingVertical: 4,
-    borderRadius: 20,
+  separator: {
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderColor: ios.separator,
   },
-  empty: { padding: 16, color: colors.muted },
-  heading: { color: colors.ink, fontSize: 17, fontWeight: "700" },
-  row: { flexDirection: "row", flexWrap: "wrap", gap: 12 },
-  stack: { gap: 12 },
-  card: {
-    gap: 6,
-    backgroundColor: colors.white,
-    borderRadius: 12,
-    padding: 16,
+  rowCopy: { flex: 1, minWidth: 0, gap: 2 },
+  rowTitle: { fontSize: 16, fontWeight: "600", color: ios.label },
+  rowMeta: {
+    fontSize: 13,
+    color: ios.secondary,
+    fontVariant: ["tabular-nums"],
   },
-  input: {
-    minHeight: 48,
-    borderRadius: 10,
-    backgroundColor: colors.white,
-    paddingHorizontal: 12,
-    fontSize: 16,
-  },
-  camera: { height: 240, borderRadius: 12, overflow: "hidden" },
+  date: { fontSize: 15, fontWeight: "600", fontVariant: ["tabular-nums"] },
+  empty: { padding: 16, fontSize: 15, color: ios.secondary },
 });

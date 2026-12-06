@@ -1,90 +1,79 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { Tabs } from "expo-router";
-import { View } from "react-native";
+import type { ColorValue } from "react-native";
 import { useSession } from "../../../session";
-import { colors, ui } from "../../../theme";
+import { colors, ios } from "../../../theme";
+
+type IconName = React.ComponentProps<typeof Ionicons>["name"];
 
 export default function WorkspaceLayout() {
   const { locale } = useSession();
   const zh = locale === "zh-CN";
-  const icon = (name: React.ComponentProps<typeof Ionicons>["name"]) =>
-    function TabIcon({ focused }: { focused: boolean }) {
+  const icon = (outline: IconName, filled: IconName) =>
+    function TabIcon({
+      focused,
+      color,
+    }: {
+      focused: boolean;
+      color: ColorValue;
+    }) {
       return (
         <Ionicons
-          name={name}
-          color={focused ? colors.accent : colors.ink}
-          size={22}
+          name={focused ? filled : outline}
+          color={color as string}
+          size={25}
         />
       );
     };
   return (
     <Tabs
       screenOptions={{
+        headerShown: false,
         tabBarActiveTintColor: colors.accent,
-        tabBarInactiveTintColor: colors.ink,
+        tabBarInactiveTintColor: ios.tertiary,
         tabBarStyle: {
-          backgroundColor: colors.paper,
-          borderTopColor: colors.line,
+          backgroundColor: ios.bar,
+          borderTopColor: ios.barBorder,
         },
-        tabBarLabelStyle: { fontSize: 10 },
-        headerStyle: { backgroundColor: colors.paper },
-        headerTitleStyle: {
-          fontFamily: ui.title.fontFamily,
-          color: colors.ink,
-        },
-        headerTintColor: colors.ink,
+        tabBarLabelStyle: { fontSize: 10, fontWeight: "500" },
+        sceneStyle: { backgroundColor: ios.background },
       }}
     >
       <Tabs.Screen
         name="home"
         options={{
-          headerShown: false,
           title: zh ? "首页" : "Home",
-          tabBarIcon: icon("home-outline"),
-        }}
-      />
-      <Tabs.Screen
-        name="search"
-        options={{
-          title: zh ? "查询" : "Search",
-          tabBarIcon: icon("search-outline"),
-        }}
-      />
-      <Tabs.Screen
-        name="scan"
-        options={{
-          title: zh ? "扫码" : "Scan",
-          tabBarIcon: () => (
-            <View
-              style={{
-                width: 44,
-                height: 44,
-                borderRadius: 22,
-                backgroundColor: colors.accent,
-                alignItems: "center",
-                justifyContent: "center",
-                marginTop: -12,
-              }}
-            >
-              <Ionicons name="scan-outline" size={24} color="#fff" />
-            </View>
-          ),
+          tabBarIcon: icon("home-outline", "home"),
         }}
       />
       <Tabs.Screen
         name="tasks"
         options={{
           title: zh ? "待办" : "Tasks",
-          tabBarIcon: icon("checkbox-outline"),
+          tabBarIcon: icon("checkbox-outline", "checkbox"),
+        }}
+      />
+      <Tabs.Screen
+        name="scan"
+        options={{
+          title: zh ? "扫码" : "Scan",
+          tabBarIcon: icon("scan-outline", "scan"),
+          // The scanner is full screen; it has its own close button.
+          tabBarStyle: { display: "none" },
+        }}
+      />
+      <Tabs.Screen
+        name="search"
+        options={{
+          title: zh ? "查询" : "Search",
+          tabBarIcon: icon("search-outline", "search"),
         }}
       />
       <Tabs.Screen
         name="account"
         options={{
-          headerShown: false,
-          tabBarStyle: { display: "none" },
-          title: zh ? "更多" : "More",
-          tabBarIcon: icon("ellipsis-horizontal"),
+          title: zh ? "我的" : "Me",
+          tabBarIcon: icon("person-circle-outline", "person-circle"),
         }}
       />
     </Tabs>
