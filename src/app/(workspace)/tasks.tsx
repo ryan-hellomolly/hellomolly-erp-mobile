@@ -10,8 +10,8 @@ import {
   useTasks,
   type Bucket,
 } from "../../../Workspace";
-import { api, useSession } from "../../../session";
-import { colors, Group, ios, IosScreen, tones, ui } from "../../../theme";
+import { useSession } from "../../../session";
+import { Group, ios, IosScreen, tones, ui } from "../../../theme";
 
 type Filter = Bucket | "ALL";
 const buckets: Bucket[] = ["OVERDUE", "TODAY", "UPCOMING"];
@@ -19,7 +19,7 @@ const isFilter = (value: unknown): value is Filter =>
   value === "ALL" || buckets.includes(value as Bucket);
 
 export default function TasksRoute() {
-  const { session, locale, renew } = useSession();
+  const { session, locale } = useSession();
   const zh = locale === "zh-CN";
   const { bucket } = useLocalSearchParams<{ bucket?: string }>();
   const [filter, setFilter] = useState<Filter>(
@@ -31,12 +31,7 @@ export default function TasksRoute() {
     setSeenBucket(bucket);
     if (isFilter(bucket)) setFilter(bucket);
   }
-  const { tasks, error, refreshing, reload } = useTasks({
-    api,
-    token: session?.accessToken ?? "",
-    onExpired: renew,
-    zh,
-  });
+  const { tasks, error, refreshing, reload } = useTasks(zh);
   if (!session) return null;
 
   const count = (key: Filter) =>
@@ -65,7 +60,7 @@ export default function TasksRoute() {
           style={({ pressed }) => [styles.refresh, pressed && ui.dim]}
           onPress={reload}
         >
-          <Ionicons name="refresh" size={19} color={colors.accent} />
+          <Ionicons name="refresh" size={19} color={ios.accent} />
         </Pressable>
       }
     >
@@ -90,7 +85,7 @@ export default function TasksRoute() {
       </View>
 
       {error ? (
-        <Text accessibilityRole="alert" style={ui.error}>
+        <Text accessibilityRole="alert" style={styles.error}>
           {error}
         </Text>
       ) : null}
@@ -182,4 +177,5 @@ const styles = StyleSheet.create({
   },
   dot: { width: 8, height: 8, borderRadius: 4 },
   groupTitle: { fontSize: 13, fontWeight: "600" },
+  error: { fontSize: 15, lineHeight: 21, color: ios.error },
 });

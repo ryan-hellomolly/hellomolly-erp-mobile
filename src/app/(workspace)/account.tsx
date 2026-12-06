@@ -2,7 +2,7 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import { useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useSession } from "../../../session";
-import { Avatar, colors, Group, ios, IosScreen, ui } from "../../../theme";
+import { Avatar, Group, ios, IosScreen } from "../../../theme";
 
 export default function AccountRoute() {
   const { session, locale, setLocale, logout, busy } = useSession();
@@ -51,7 +51,7 @@ export default function AccountRoute() {
         </Pressable>
       </Group>
       {error ? (
-        <Text accessibilityRole="alert" style={ui.error}>
+        <Text accessibilityRole="alert" style={styles.error}>
           {zh ? "退出失败，请重试。" : "Could not sign out. Please try again."}
         </Text>
       ) : null}
@@ -108,5 +108,6 @@ const styles = StyleSheet.create({
     flexShrink: 1,
   },
   signout: { minHeight: 44, alignItems: "center", justifyContent: "center" },
-  signoutText: { color: colors.error, fontSize: 17 },
+  signoutText: { color: ios.error, fontSize: 17 },
+  error: { fontSize: 15, lineHeight: 21, color: ios.error },
 });

@@ -9,10 +9,9 @@ import {
   useTasks,
   type Bucket,
 } from "../../../Workspace";
-import { api, useSession } from "../../../session";
+import { useSession } from "../../../session";
 import {
   Avatar,
-  colors,
   Group,
   ios,
   IosScreen,
@@ -22,14 +21,9 @@ import {
 } from "../../../theme";
 
 export default function Home() {
-  const { session, locale, renew } = useSession();
+  const { session, locale } = useSession();
   const zh = locale === "zh-CN";
-  const { tasks, error, refreshing, reload } = useTasks({
-    api,
-    token: session?.accessToken ?? "",
-    onExpired: renew,
-    zh,
-  });
+  const { tasks, error, refreshing, reload } = useTasks(zh);
   if (!session) return null;
   const today = new Date().toLocaleDateString(zh ? "zh-CN" : "en-AU", {
     month: "long",
@@ -93,7 +87,7 @@ export default function Home() {
           hitSlop={10}
           onPress={() => router.navigate("/scan")}
         >
-          <Ionicons name="scan-outline" size={22} color={colors.accent} />
+          <Ionicons name="scan-outline" size={22} color={ios.accent} />
         </Pressable>
       </Pressable>
 
@@ -144,7 +138,7 @@ export default function Home() {
           </Pressable>
         </View>
         {error ? (
-          <Text accessibilityRole="alert" style={ui.error}>
+          <Text accessibilityRole="alert" style={styles.error}>
             {error}
           </Text>
         ) : null}
@@ -208,5 +202,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 4,
   },
   sectionTitle: { fontSize: 20, fontWeight: "700", color: ios.label },
-  link: { fontSize: 15, color: colors.accent },
+  link: { fontSize: 15, color: ios.accent },
+  error: { fontSize: 15, lineHeight: 21, color: ios.error },
 });

@@ -2,13 +2,15 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import { Tabs } from "expo-router";
 import type { ColorValue } from "react-native";
 import { useSession } from "../../../session";
-import { colors, ios } from "../../../theme";
+import { TasksProvider } from "../../../Workspace";
+import { usePalette } from "../../../theme";
 
 type IconName = React.ComponentProps<typeof Ionicons>["name"];
 
 export default function WorkspaceLayout() {
   const { locale } = useSession();
   const zh = locale === "zh-CN";
+  const palette = usePalette();
   const icon = (outline: IconName, filled: IconName) =>
     function TabIcon({
       focused,
@@ -26,17 +28,18 @@ export default function WorkspaceLayout() {
       );
     };
   return (
+    <TasksProvider>
     <Tabs
       screenOptions={{
         headerShown: false,
-        tabBarActiveTintColor: colors.accent,
-        tabBarInactiveTintColor: ios.tertiary,
+        tabBarActiveTintColor: palette.accent,
+        tabBarInactiveTintColor: palette.tertiary,
         tabBarStyle: {
-          backgroundColor: ios.bar,
-          borderTopColor: ios.barBorder,
+          backgroundColor: palette.bar,
+          borderTopColor: palette.barBorder,
         },
         tabBarLabelStyle: { fontSize: 10, fontWeight: "500" },
-        sceneStyle: { backgroundColor: ios.background },
+        sceneStyle: { backgroundColor: palette.background },
       }}
     >
       <Tabs.Screen
@@ -77,5 +80,6 @@ export default function WorkspaceLayout() {
         }}
       />
     </Tabs>
+    </TasksProvider>
   );
 }

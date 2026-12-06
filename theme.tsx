@@ -1,13 +1,16 @@
 import type { PropsWithChildren, ReactNode } from "react";
 import {
   ActivityIndicator,
+  DynamicColorIOS,
   Platform,
   Pressable,
   RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
+  useColorScheme,
   View,
+  type OpaqueColorValue,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
@@ -21,8 +24,9 @@ export const colors = {
   tint: "#F5E9ED",
   error: "#A12D48",
 };
-// iOS system-style surfaces used by the workspace screens.
-export const ios = {
+// iOS system-style surfaces used by the workspace screens. On iOS each value
+// follows the system light/dark appearance (DynamicColorIOS); Android stays light.
+const lightPalette = {
   background: "#F2F2F7",
   card: "#FFFFFF",
   label: "#1C1C1E",
@@ -33,16 +37,76 @@ export const ios = {
   chevron: "#C4C4C7",
   bar: "rgba(249,249,249,0.96)",
   barBorder: "#C6C6C8",
+  accent: "#9C4E69",
+  accentFill: "#9C4E69",
+  error: "#B42318",
 };
+export type Palette = typeof lightPalette;
+const darkPalette: Palette = {
+  background: "#000000",
+  card: "#1C1C1E",
+  label: "#FFFFFF",
+  secondary: "#AEAEB2",
+  tertiary: "#8E8E93",
+  separator: "#38383A",
+  fill: "#2C2C2E",
+  chevron: "#5A5A5E",
+  bar: "rgba(22,22,23,0.94)",
+  barBorder: "#38383A",
+  accent: "#E38CAB",
+  accentFill: "#A6526F",
+  error: "#FF8A80",
+};
+const followsSystem = Platform.OS === "ios";
+/** A string, or a DynamicColorIOS value on iOS: usable in styles and icon colors. */
+export type ColorValue = string | OpaqueColorValue;
+const dynamic = (light: string, dark: string): ColorValue =>
+  followsSystem
+    ? (DynamicColorIOS({ light, dark }) as OpaqueColorValue)
+    : light;
+
+export const ios = Object.fromEntries(
+  Object.keys(lightPalette).map((key) => [
+    key,
+    dynamic(
+      lightPalette[key as keyof Palette],
+      darkPalette[key as keyof Palette],
+    ),
+  ]),
+) as Record<keyof Palette, ColorValue>;
+
+/** Plain color strings for props that need them (navigator tint colors, RefreshControl). */
+export function usePalette(): Palette {
+  const scheme = useColorScheme();
+  return followsSystem && scheme === "dark" ? darkPalette : lightPalette;
+}
 
 export type Tone = "overdue" | "today" | "upcoming" | "done" | "neutral";
-export const tones: Record<Tone, { ink: string; bg: string; dot: string }> = {
+type ToneColors = { ink: string; bg: string; dot: string };
+const lightTones: Record<Tone, ToneColors> = {
   overdue: { ink: "#B42318", bg: "#FEECEB", dot: "#D92D20" },
   today: { ink: "#9A4D00", bg: "#FFF2E2", dot: "#F59E0B" },
   upcoming: { ink: "#1D5FB8", bg: "#E9F1FD", dot: "#2E7CF6" },
   done: { ink: "#1E7B34", bg: "#E7F5EA", dot: "#1E7B34" },
   neutral: { ink: "#6C6C70", bg: "#EFEFF4", dot: "#8E8E93" },
 };
+const darkTones: Record<Tone, ToneColors> = {
+  overdue: { ink: "#FF8A80", bg: "#3B1A18", dot: "#FF453A" },
+  today: { ink: "#FFB86B", bg: "#3A2A12", dot: "#FF9F0A" },
+  upcoming: { ink: "#7FB2FF", bg: "#14273F", dot: "#0A84FF" },
+  done: { ink: "#6FD68A", bg: "#12301C", dot: "#30D158" },
+  neutral: { ink: "#AEAEB2", bg: "#2C2C2E", dot: "#8E8E93" },
+};
+export const tones = Object.fromEntries(
+  (Object.keys(lightTones) as Tone[]).map((tone) => [
+    tone,
+    {
+      ink: dynamic(lightTones[tone].ink, darkTones[tone].ink),
+      bg: dynamic(lightTones[tone].bg, darkTones[tone].bg),
+      dot: dynamic(lightTones[tone].dot, darkTones[tone].dot),
+    },
+  ]),
+) as Record<Tone, Record<keyof ToneColors, ColorValue>>;
 
 export function Pill({ label, tone }: { label: string; tone: Tone }) {
   return (
@@ -73,6 +137,7 @@ export function IosScreen({
   refreshing?: boolean;
   onRefresh?: () => void;
 }>) {
+  const palette = usePalette();
   return (
     <SafeAreaView edges={["top", "left", "right"]} style={ios_.screen}>
       <ScrollView
@@ -84,7 +149,7 @@ export function IosScreen({
             <RefreshControl
               refreshing={!!refreshing}
               onRefresh={onRefresh}
-              tintColor={colors.accent}
+              tintColor={palette.accent}
             />
           ) : undefined
         }
@@ -135,7 +200,7 @@ export function FilledButton({
         pressed && ui.dim,
       ]}
     >
-      <Text style={[ios_.filledText, plain && { color: colors.accent }]}>
+      <Text style={[ios_.filledText, plain && { color: ios.accent }]}>
         {label}
       </Text>
     </Pressable>
@@ -183,7 +248,7 @@ const ios_ = StyleSheet.create({
   filled: {
     minHeight: 50,
     borderRadius: 12,
-    backgroundColor: colors.accent,
+    backgroundColor: ios.accentFill,
     alignItems: "center",
     justifyContent: "center",
     paddingHorizontal: 16,

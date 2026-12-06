@@ -1,7 +1,18 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { useCallback, useEffect, useState } from "react";
+import { useFocusEffect } from "expo-router";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type PropsWithChildren,
+} from "react";
 import { StyleSheet, Text, View } from "react-native";
 import type { createAuthClient, Task } from "./auth";
+import { api, useSession } from "./session";
 import { ios, Pill, tones, type Tone } from "./theme";
 
 export type Api = ReturnType<typeof createAuthClient>;
@@ -62,38 +73,75 @@ export function bucketLabel(bucket: Bucket, zh: boolean, long?: boolean) {
   return zh ? "临期" : "Upcoming";
 }
 
-export function useTasks({ api, token, onExpired, zh }: Props) {
+type TasksState = {
+  tasks: Task[] | null;
+  failure: unknown;
+  refreshing: boolean;
+  /** Pull to refresh: shows the spinner. */
+  reload: () => void;
+  /** Background refresh when the cached list is older than a minute. */
+  refreshIfStale: () => void;
+};
+const TasksContext = createContext<TasksState | null>(null);
+const STALE_MS = 60_000;
+
+// Loads the signed-in user's tasks once for all workspace tabs, keeps the last
+// result on screen while refreshing, and refetches when the token changes.
+export function TasksProvider({ children }: PropsWithChildren) {
+  const { session, renew } = useSession();
+  const token = session?.accessToken ?? "";
   const [tasks, setTasks] = useState<Task[] | null>(null);
-  const [error, setError] = useState("");
+  const [failure, setFailure] = useState<unknown>(null);
   const [refreshing, setRefreshing] = useState(false);
-  const [revision, setRevision] = useState(0);
+  const loadedAt = useRef(0);
+  const request = useRef(0);
+  const load = useCallback(async () => {
+    if (!token) return;
+    const id = ++request.current;
+    try {
+      const { tasks } = await api.getTasks(token);
+      if (id !== request.current) return;
+      loadedAt.current = Date.now();
+      setTasks(tasks);
+      setFailure(null);
+    } catch (error) {
+      if (id !== request.current) return;
+      if (error instanceof Error && error.message === "HTTP_401") renew();
+      else setFailure(error);
+    } finally {
+      if (id === request.current) setRefreshing(false);
+    }
+  }, [token, renew]);
   useEffect(() => {
-    let active = true;
-    api
-      .getTasks(token)
-      .then(({ tasks }) => {
-        if (!active) return;
-        setTasks(tasks);
-        setError("");
-      })
-      .catch((failure: unknown) => {
-        if (!active) return;
-        if (failure instanceof Error && failure.message === "HTTP_401")
-          onExpired();
-        else setError(errorMessage(failure, zh));
-      })
-      .finally(() => {
-        if (active) setRefreshing(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [api, token, onExpired, zh, revision]);
+    void load();
+  }, [load]);
   const reload = useCallback(() => {
     setRefreshing(true);
-    setRevision((value) => value + 1);
-  }, []);
-  return { tasks, error, refreshing, reload };
+    void load();
+  }, [load]);
+  const refreshIfStale = useCallback(() => {
+    if (Date.now() - loadedAt.current > STALE_MS) void load();
+  }, [load]);
+  const value = useMemo(
+    () => ({ tasks, failure, refreshing, reload, refreshIfStale }),
+    [tasks, failure, refreshing, reload, refreshIfStale],
+  );
+  return <TasksContext value={value}>{children}</TasksContext>;
+}
+
+export function useTasks(zh: boolean) {
+  const state = useContext(TasksContext);
+  if (!state) throw new Error("useTasks needs TasksProvider");
+  const { refreshIfStale } = state;
+  useFocusEffect(
+    useCallback(() => {
+      refreshIfStale();
+    }, [refreshIfStale]),
+  );
+  return {
+    ...state,
+    error: state.failure ? errorMessage(state.failure, zh) : "",
+  };
 }
 
 function taskIcon(task: Task): React.ComponentProps<typeof Ionicons>["name"] {

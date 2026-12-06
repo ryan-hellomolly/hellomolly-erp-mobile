@@ -5,7 +5,7 @@ import {
   ErrorText,
   LegCard,
   legsOf,
-  Milestones,
+  MilestoneTimeline,
   OrderHeader,
   StyleOrders,
   useSampleLookup,
@@ -97,7 +97,7 @@ export default function SampleDetail() {
             {result.milestones.sampleComplete || result.milestones.transfer ? (
               <View style={{ gap: 8 }}>
                 <SectionHeader title={zh ? "进度" : "Progress"} />
-                <Milestones result={result} zh={zh} />
+                <MilestoneTimeline result={result} zh={zh} />
               </View>
             ) : null}
             <View style={{ gap: 8 }}>

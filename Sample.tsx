@@ -3,7 +3,7 @@ import { useCallback, useRef, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import type { SampleResult } from "./auth";
 import { errorMessage, statusLabel, statusTone, type Props } from "./Workspace";
-import { colors, Group, ios, Pill, SectionHeader, tones, ui } from "./theme";
+import { Group, ios, Pill, SectionHeader, tones } from "./theme";
 
 type OrderResult = Extract<SampleResult, { kind: "SAMPLE_ORDER" }>;
 type Leg = OrderResult["inTransit"][number];
@@ -14,19 +14,23 @@ export function useSampleLookup({ api, token, onExpired, zh }: Props) {
   const [loading, setLoading] = useState(false);
   const pending = useRef(false);
   const lookup = useCallback(
-    async (value: string) => {
+    async (value: string): Promise<"found" | "failed" | "skipped"> => {
       const code = value.trim();
-      if (pending.current || !code) return;
+      if (pending.current || !code) return "skipped";
       pending.current = true;
       setError("");
       setResult(null);
       setLoading(true);
       try {
         setResult(await api.scanSample(code, token));
+        return "found";
       } catch (failure) {
-        if (failure instanceof Error && failure.message === "HTTP_401")
+        if (failure instanceof Error && failure.message === "HTTP_401") {
           onExpired();
-        else setError(errorMessage(failure, zh));
+          return "skipped";
+        }
+        setError(errorMessage(failure, zh));
+        return "failed";
       } finally {
         pending.current = false;
         setLoading(false);
@@ -161,6 +165,77 @@ export function Milestones({
   );
 }
 
+// Vertical progress timeline for the detail page.
+export function MilestoneTimeline({
+  result,
+  zh,
+}: {
+  result: OrderResult;
+  zh: boolean;
+}) {
+  const { sampleComplete, transfer } = result.milestones;
+  const steps = [
+    sampleComplete && {
+      key: "sample",
+      label: zh ? "样衣完成" : "Sample complete",
+      done: sampleComplete.done,
+    },
+    transfer && {
+      key: "transfer",
+      label: zh ? "样板进仓" : "Warehouse receipt",
+      done: transfer.done,
+    },
+  ].filter((step): step is { key: string; label: string; done: boolean } =>
+    Boolean(step),
+  );
+  if (!steps.length) return null;
+  return (
+    <Group>
+      <View style={styles.timeline}>
+        {steps.map((step, index) => {
+          const last = index === steps.length - 1;
+          return (
+            <View key={step.key} style={styles.step}>
+              <View style={styles.rail}>
+                {step.done ? (
+                  <View style={styles.stepDone}>
+                    <Ionicons name="checkmark" size={14} color="#fff" />
+                  </View>
+                ) : (
+                  <View style={styles.stepPending} />
+                )}
+                {!last ? (
+                  <View
+                    style={[
+                      styles.line,
+                      {
+                        backgroundColor: step.done
+                          ? tones.done.dot
+                          : ios.separator,
+                      },
+                    ]}
+                  />
+                ) : null}
+              </View>
+              <View style={[styles.stepCopy, !last && { paddingBottom: 16 }]}>
+                <Text style={styles.stepTitle}>{step.label}</Text>
+                <Text
+                  style={[
+                    styles.small,
+                    step.done && { color: tones.done.ink },
+                  ]}
+                >
+                  {step.done ? (zh ? "已完成" : "Done") : zh ? "未完成" : "Pending"}
+                </Text>
+              </View>
+            </View>
+          );
+        })}
+      </View>
+    </Group>
+  );
+}
+
 export function LegCard({ leg, zh }: { leg: Leg; zh: boolean }) {
   const tone = tones[statusTone(leg.status)];
   return (
@@ -252,7 +327,7 @@ export function StyleOrders({
 
 export function ErrorText({ text }: { text: string }) {
   return (
-    <Text accessibilityRole="alert" style={ui.error}>
+    <Text accessibilityRole="alert" style={{ fontSize: 15, lineHeight: 21, color: ios.error }}>
       {text}
     </Text>
   );
@@ -294,7 +369,7 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     borderWidth: 2,
     borderStyle: "dashed",
-    borderColor: "#C7C7CC",
+    borderColor: ios.chevron,
   },
   milestoneState: { fontSize: 15, fontWeight: "600" },
   leg: {
@@ -335,5 +410,25 @@ const styles = StyleSheet.create({
     borderColor: ios.separator,
   },
   empty: { padding: 16, fontSize: 15, color: ios.secondary },
-  link: { color: colors.accent },
+  timeline: { paddingHorizontal: 16, paddingVertical: 14 },
+  step: { flexDirection: "row", gap: 12 },
+  rail: { alignItems: "center", width: 22 },
+  stepDone: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: tones.done.dot,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  stepPending: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    borderWidth: 2,
+    borderColor: ios.chevron,
+  },
+  line: { width: 2, flex: 1, minHeight: 18, marginVertical: 2 },
+  stepCopy: { flex: 1, gap: 2 },
+  stepTitle: { fontSize: 16, fontWeight: "600", color: ios.label },
 });

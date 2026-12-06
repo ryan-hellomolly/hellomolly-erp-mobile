@@ -2,13 +2,14 @@ import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { SessionProvider, useSession } from "../../session";
 import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
-import { colors, ios, ui } from "../../theme";
+import { colors, ui, usePalette } from "../../theme";
 
 function Routes() {
   const { session, loading } = useSession();
+  const palette = usePalette();
   return (
     <>
-      <StatusBar style="dark" />
+      <StatusBar style="auto" />
       <Stack
         screenOptions={{
           headerShown: false,
@@ -25,11 +26,11 @@ function Routes() {
             options={{
               headerShown: true,
               headerBackButtonDisplayMode: "minimal",
-              headerTintColor: colors.accent,
-              headerStyle: { backgroundColor: ios.background },
-              headerTitleStyle: { color: ios.label },
+              headerTintColor: palette.accent,
+              headerStyle: { backgroundColor: palette.background },
+              headerTitleStyle: { color: palette.label },
               headerShadowVisible: false,
-              contentStyle: { backgroundColor: ios.background },
+              contentStyle: { backgroundColor: palette.background },
             }}
           />
         </Stack.Protected>

@@ -1,6 +1,7 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { CameraView, useCameraPermissions } from "expo-camera";
 import { router, useFocusEffect } from "expo-router";
+import * as Haptics from "expo-haptics";
 import { StatusBar } from "expo-status-bar";
 import { useCallback, useRef, useState } from "react";
 import {
@@ -53,6 +54,9 @@ export default function ScanRoute() {
 
   const sheetOpen = loading || !!result || !!error;
   const scanning = focused && !!permission?.granted && !cameraError;
+  // iOS suppresses haptics while the camera is running, so the camera stops
+  // as soon as a code is read and restarts on "Scan another".
+  const cameraLive = scanning && !sheetOpen;
   const scanAgain = () => {
     lastCode.current = "";
     reset();
@@ -61,20 +65,28 @@ export default function ScanRoute() {
     if (sheetOpen || data === lastCode.current) return;
     lastCode.current = data;
     setScannedCode(data);
-    void lookup(data);
+    const cameraStopped = new Promise((done) => setTimeout(done, 350));
+    void Promise.all([lookup(data), cameraStopped]).then(([outcome]) => {
+      if (outcome === "skipped") return;
+      void Haptics.notificationAsync(
+        outcome === "found"
+          ? Haptics.NotificationFeedbackType.Success
+          : Haptics.NotificationFeedbackType.Error,
+      ).catch(() => {});
+    });
   };
   const legs = result?.kind === "SAMPLE_ORDER" ? legsOf(result) : [];
 
   return (
     <View style={styles.page}>
       {focused ? <StatusBar style="light" /> : null}
-      {scanning ? (
+      {cameraLive ? (
         <CameraView
           style={StyleSheet.absoluteFill}
           facing="back"
           enableTorch={torch}
           barcodeScannerSettings={{ barcodeTypes: ["code128"] }}
-          onBarcodeScanned={sheetOpen ? undefined : onScanned}
+          onBarcodeScanned={onScanned}
           onMountError={() =>
             setCameraError(
               zh
@@ -95,7 +107,7 @@ export default function ScanRoute() {
           >
             <Ionicons name="close" size={22} color="#fff" />
           </Pressable>
-          {scanning ? (
+          {cameraLive ? (
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={

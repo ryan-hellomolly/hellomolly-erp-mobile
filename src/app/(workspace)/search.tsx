@@ -18,7 +18,7 @@ import {
   useSampleLookup,
 } from "../../../Sample";
 import { api, useSession } from "../../../session";
-import { colors, FilledButton, ios, IosScreen } from "../../../theme";
+import { FilledButton, ios, IosScreen } from "../../../theme";
 
 export default function SearchRoute() {
   const { session, locale, renew } = useSession();
@@ -61,7 +61,7 @@ export default function SearchRoute() {
           hitSlop={10}
           onPress={() => router.navigate("/scan")}
         >
-          <Ionicons name="scan-outline" size={22} color={colors.accent} />
+          <Ionicons name="scan-outline" size={22} color={ios.accent} />
         </Pressable>
       </View>
 
