@@ -2,7 +2,7 @@
 
 An Expo SDK 58 / React Native client for Hello Molly ERP on iOS and Android. The current build supports password sign-in and sign-out, a read-only personal task list, and sample order or style lookup by Code 128 label or typed code.
 
-The app uses the existing ERP backend and its permissions. Google SSO is planned for the mobile client. Use a password-enabled test account for the current build.
+The app uses the existing ERP backend and its permissions. Google SSO is available in a configured native build. Password sign-in is limited to development builds with an explicit local test flag.
 
 ## Local setup
 
@@ -38,24 +38,32 @@ If your backend already has a configured `.env` and seeded database, keep them a
 ```bash
 npx expo login
 npx expo whoami
-EXPO_PUBLIC_ERP_URL=http://192.168.1.42:3000 npx expo start --go
+EXPO_PUBLIC_ENABLE_DEV_PASSWORD=1 EXPO_PUBLIC_ERP_URL=http://192.168.1.42:3000 npx expo start --go
 ```
 
 No paid Apple Developer membership is needed for this Expo Go workflow. See [Expo Go sign-in requirements](https://docs.expo.dev/troubleshooting/expo-go-sign-in-required/) and [Expo SDK 58](https://docs.expo.dev/versions/v58.0.0/).
 
 ## Other development targets
 
-| Target                                                      | Start command                                                                                      |
-| ----------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| iOS Simulator (requires Xcode and an iOS simulator runtime) | `EXPO_PUBLIC_ERP_URL=http://localhost:3000 npm run ios`                                            |
-| Android Studio emulator                                     | `EXPO_PUBLIC_ERP_URL=http://10.0.2.2:3000 npm run android`                                         |
-| Physical Android with Expo Go                               | `EXPO_PUBLIC_ERP_URL=http://192.168.1.42:3000 npx expo start --go` and scan the QR code in Expo Go |
+| Target                                                      | Start command                                                                                                                        |
+| ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| iOS Simulator (requires Xcode and an iOS simulator runtime) | `EXPO_PUBLIC_ENABLE_DEV_PASSWORD=1 EXPO_PUBLIC_ERP_URL=http://localhost:3000 npm run ios`                                            |
+| Android Studio emulator                                     | `EXPO_PUBLIC_ENABLE_DEV_PASSWORD=1 EXPO_PUBLIC_ERP_URL=http://10.0.2.2:3000 npm run android`                                         |
+| Physical Android with Expo Go                               | `EXPO_PUBLIC_ENABLE_DEV_PASSWORD=1 EXPO_PUBLIC_ERP_URL=http://192.168.1.42:3000 npx expo start --go` and scan the QR code in Expo Go |
 
 To keep the URL across sessions, set `EXPO_PUBLIC_ERP_URL=http://192.168.1.42:3000` in a local `.env.local` file in the mobile repository. Restart Expo after changing the URL. Use HTTPS for a shared test environment. `EXPO_PUBLIC_` values are bundled with the app, so keep passwords, signing keys, and tokens out of them.
 
+## Google sign-in on a native build
+
+Set `EXPO_PUBLIC_ERP_URL` to the HTTPS ERP origin configured in the backend's `APP_URL`. Set `ERP_IOS_BUNDLE_ID` or `ERP_ANDROID_PACKAGE` to the signed app's identifier before generating a native build. The Expo config registers the HTTPS return link at `/mobile/auth/return`.
+
+The ERP host must serve an Apple App Site Association file for your signed app's team and bundle ID, and an Android `/.well-known/assetlinks.json` file for the package and signing certificate. Configure the backend Google provider and its existing callback. iOS HTTPS authentication-session callbacks require iOS 17.4 or later.
+
+Use `npx expo run:ios` or `npx expo run:android` for a local native build. Verify the Google flow with an authorised company account, then close and reopen the app to check session restoration. Expo Go can preview the screens and run the opt-in password smoke test.
+
 ## Smoke test
 
-1. Sign in with the ERP test account. Confirm the app shows the account's name from `GET /api/auth/me`.
+1. Open **Local test login**, then sign in with the ERP test account. Confirm the app shows the account's name from `GET /api/auth/me`.
 2. Open **My tasks**. Use an account that owns an unfinished sample or order scheduling task due within the displayed window to verify its document code, node name, and planned date. An account with access but no matching tasks sees an empty list.
 3. Open **Scan samples**. Type a known sample order or style code first, then grant camera access and scan a printed ERP Code 128 label. Use a label from the ERP environment you are connected to. Compare the order and transfer status with the web ERP.
 4. Sign out and confirm the sign-in screen returns. Repeat the task and scan checks with an account missing the relevant permissions and confirm access is denied.
@@ -72,6 +80,7 @@ To keep the URL across sessions, set `EXPO_PUBLIC_ERP_URL=http://192.168.1.42:30
 
 ```bash
 npx tsc --noEmit
+npx expo lint
 npx expo-doctor
 npx expo export --platform ios --platform android
 ```

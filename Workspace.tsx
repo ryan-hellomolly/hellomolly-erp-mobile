@@ -1,64 +1,31 @@
 import { CameraView, useCameraPermissions } from "expo-camera";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { LinearGradient } from "expo-linear-gradient";
+import { useFocusEffect } from "expo-router";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import {
   ActivityIndicator,
   Button,
-  ScrollView,
+  Pressable,
   StyleSheet,
   Text,
   TextInput,
   View,
 } from "react-native";
-import type { Account, createAuthClient, SampleResult, Task } from "./auth";
+import type { createAuthClient, SampleResult, Task } from "./auth";
+import { colors, ui } from "./theme";
 
 type Props = {
   api: ReturnType<typeof createAuthClient>;
-  account: Account;
   token: string;
-  onLogout: () => void;
   onExpired: () => void;
-  busy: boolean;
-  logoutError: string;
+  zh: boolean;
 };
-
-export function Workspace(props: Props) {
-  const zh = props.account.locale === "zh-CN";
-  const [tab, setTab] = useState<"tasks" | "scan">("tasks");
-  return (
-    <ScrollView
-      contentContainerStyle={styles.screen}
-      keyboardShouldPersistTaps="handled"
-    >
-      <Text style={styles.brand}>HELLO MOLLY ERP</Text>
-      <Text style={styles.title}>{props.account.displayName}</Text>
-      <View style={styles.row}>
-        <Button
-          title={zh ? "我的待办" : "My tasks"}
-          disabled={tab === "tasks"}
-          onPress={() => setTab("tasks")}
-        />
-        <Button
-          title={zh ? "扫码查样板" : "Scan samples"}
-          disabled={tab === "scan"}
-          onPress={() => setTab("scan")}
-        />
-      </View>
-      {tab === "tasks" ? (
-        <Tasks {...props} zh={zh} />
-      ) : (
-        <Scan {...props} zh={zh} />
-      )}
-      {props.logoutError ? (
-        <Text accessibilityRole="alert">{props.logoutError}</Text>
-      ) : null}
-      <Button
-        title={zh ? "退出登录" : "Sign out"}
-        onPress={props.onLogout}
-        disabled={props.busy}
-      />
-    </ScrollView>
-  );
-}
 
 const statusLabels: Record<string, [string, string]> = {
   PENDING_SUBMIT: ["待提交", "Pending submission"],
@@ -89,7 +56,19 @@ function errorMessage(error: unknown, zh: boolean) {
     : "Could not load the data. Please try again.";
 }
 
-function Tasks({ api, token, onExpired, zh }: Props & { zh: boolean }) {
+export function Tasks({
+  api,
+  token,
+  onExpired,
+  zh,
+  summary,
+  shortcuts,
+  onViewAll,
+}: Props & {
+  summary?: boolean;
+  shortcuts?: ReactNode;
+  onViewAll?: () => void;
+}) {
   const [tasks, setTasks] = useState<Task[] | null>(null);
   const [error, setError] = useState("");
   const [revision, setRevision] = useState(0);
@@ -98,7 +77,10 @@ function Tasks({ api, token, onExpired, zh }: Props & { zh: boolean }) {
     api
       .getTasks(token)
       .then(({ tasks }) => {
-        if (active) setTasks(tasks);
+        if (active) {
+          setTasks(tasks);
+          setError("");
+        }
       })
       .catch((failure: unknown) => {
         if (!active) return;
@@ -111,60 +93,130 @@ function Tasks({ api, token, onExpired, zh }: Props & { zh: boolean }) {
     };
   }, [api, token, onExpired, zh, revision]);
 
-  const groups = [
-    { key: "OVERDUE", title: zh ? "逾期" : "Overdue" },
-    { key: "TODAY", title: zh ? "今天" : "Today" },
-    { key: "UPCOMING", title: zh ? "未来 7 天" : "Next 7 days" },
-  ];
+  const labels = {
+    OVERDUE: { text: zh ? "逾期" : "Overdue", tone: "#F6E2E8", ink: "#803B54" },
+    TODAY: { text: zh ? "今天" : "Today", tone: "#F7ECE4", ink: "#765343" },
+    UPCOMING: {
+      text: zh ? "临期" : "Upcoming",
+      tone: "#E8EBE6",
+      ink: "#4F6151",
+    },
+  };
+  const attention = tasks?.filter((task) => task.bucket !== "UPCOMING").length;
+  const rows = summary ? tasks?.slice(0, 3) : tasks;
   return (
     <View style={styles.stack}>
-      {error ? (
-        <Text accessibilityRole="alert">{error}</Text>
-      ) : tasks === null ? (
-        <ActivityIndicator />
-      ) : null}
-      {tasks?.length === 0 ? (
-        <Text>{zh ? "暂无待办。" : "No tasks due."}</Text>
-      ) : null}
-      {groups.map(({ key, title }) => {
-        const rows = tasks?.filter((task) => task.bucket === key) ?? [];
-        if (!rows.length) return null;
-        return (
-          <View key={key} style={styles.stack}>
-            <Text style={styles.heading}>
-              {title} · {rows.length}
+      {summary ? (
+        <>
+          <LinearGradient
+            colors={["#995169", "#AD667E"]}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={styles.metrics}
+          >
+            <View style={styles.metric}>
+              <Text style={styles.value}>{tasks?.length ?? "—"}</Text>
+              <Text style={styles.metricLabel}>
+                {zh ? "待处理" : "Open tasks"}
+              </Text>
+            </View>
+            <View style={styles.metricDivider} />
+            <View style={styles.metric}>
+              <Text style={styles.value}>{attention ?? "—"}</Text>
+              <Text style={styles.metricLabel}>
+                {zh ? "需要关注" : "Need attention"}
+              </Text>
+            </View>
+          </LinearGradient>
+          {shortcuts}
+          <View style={styles.taskHeader}>
+            <Text
+              accessibilityRole="header"
+              style={[ui.title, styles.sectionTitle]}
+            >
+              {zh ? "我的待办" : "My tasks"}
             </Text>
-            {rows.map((task) => (
-              <View key={task.id} style={styles.card}>
-                <Text style={styles.heading}>
-                  {zh ? task.nodeName : task.nodeNameEn || task.nodeName}
-                </Text>
-                <Text>
-                  {[task.documentCode, task.styleCode, task.planDate]
-                    .filter(Boolean)
-                    .join(" · ")}
+            <Pressable accessibilityRole="link" hitSlop={8} onPress={onViewAll}>
+              <Text style={styles.link}>{zh ? "查看全部" : "View all"}</Text>
+            </Pressable>
+          </View>
+        </>
+      ) : null}
+      {error ? (
+        <Text accessibilityRole="alert" style={ui.error}>
+          {error}
+        </Text>
+      ) : tasks === null ? (
+        <ActivityIndicator color={colors.accent} />
+      ) : null}
+      {rows?.length === 0 ? (
+        <View style={styles.list}>
+          <Text style={styles.empty}>
+            {zh ? "暂无待办。" : "No tasks due."}
+          </Text>
+        </View>
+      ) : null}
+      {rows?.length ? (
+        <View style={styles.list}>
+          {rows.map((task, index) => {
+            const label = labels[task.bucket];
+            return (
+              <View
+                key={task.id}
+                style={[styles.taskRow, index > 0 && styles.rowBorder]}
+              >
+                <View
+                  style={[styles.taskBar, { backgroundColor: label.ink }]}
+                />
+                <View style={styles.taskCopy}>
+                  <Text style={styles.taskName}>
+                    {zh ? task.nodeName : task.nodeNameEn || task.nodeName}
+                  </Text>
+                  <Text style={styles.taskMeta}>
+                    {[task.documentCode, task.styleCode, task.planDate]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </Text>
+                </View>
+                <Text
+                  style={[
+                    styles.pill,
+                    { backgroundColor: label.tone, color: label.ink },
+                  ]}
+                >
+                  {label.text}
                 </Text>
               </View>
-            ))}
-          </View>
-        );
-      })}
-      <Button
-        title={zh ? "刷新" : "Refresh"}
-        disabled={tasks === null && !error}
-        onPress={() => {
-          setTasks(null);
-          setError("");
-          setRevision((value) => value + 1);
-        }}
-      />
+            );
+          })}
+        </View>
+      ) : null}
+      {!summary || error ? (
+        <Button
+          color={colors.accent}
+          title={zh ? "刷新" : "Refresh"}
+          disabled={tasks === null && !error}
+          onPress={() => {
+            setTasks(null);
+            setError("");
+            setRevision((value) => value + 1);
+          }}
+        />
+      ) : null}
     </View>
   );
 }
 
-function Scan({ api, token, onExpired, zh }: Props & { zh: boolean }) {
+export function Scan({
+  api,
+  token,
+  onExpired,
+  zh,
+  manual,
+}: Props & { manual?: boolean }) {
   const [permission, requestPermission] = useCameraPermissions();
   const [camera, setCamera] = useState(false);
+  useFocusEffect(useCallback(() => () => setCamera(false), []));
   const [code, setCode] = useState("");
   const [result, setResult] = useState<SampleResult | null>(null);
   const [error, setError] = useState("");
@@ -246,19 +298,21 @@ function Scan({ api, token, onExpired, zh }: Props & { zh: boolean }) {
           disabled={loading || !code.trim()}
           onPress={() => void lookup(code)}
         />
-        <Button
-          title={
-            camera
-              ? zh
-                ? "关闭相机"
-                : "Close camera"
-              : zh
-                ? "扫码"
-                : "Scan label"
-          }
-          disabled={loading}
-          onPress={() => (camera ? setCamera(false) : void openCamera())}
-        />
+        {!manual ? (
+          <Button
+            title={
+              camera
+                ? zh
+                  ? "关闭相机"
+                  : "Close camera"
+                : zh
+                  ? "扫码"
+                  : "Scan label"
+            }
+            disabled={loading}
+            onPress={() => (camera ? setCamera(false) : void openCamera())}
+          />
+        ) : null}
       </View>
       {camera ? (
         <CameraView
@@ -364,23 +418,63 @@ function Scan({ api, token, onExpired, zh }: Props & { zh: boolean }) {
 }
 
 const styles = StyleSheet.create({
-  screen: {
-    flexGrow: 1,
-    padding: 24,
-    paddingTop: 70,
-    gap: 18,
-    backgroundColor: "#fbf4f1",
+  metrics: {
+    borderRadius: 16,
+    minHeight: 96,
+    padding: 15,
+    flexDirection: "row",
+    alignItems: "center",
   },
-  brand: { color: "#913b55", letterSpacing: 2, fontWeight: "700" },
-  title: { color: "#251b20", fontSize: 28, fontWeight: "700" },
-  heading: { color: "#251b20", fontSize: 17, fontWeight: "700" },
+  metric: { flex: 1, paddingHorizontal: 12 },
+  metricDivider: { height: 48, width: 1, backgroundColor: "#FFFFFF6B" },
+  metricLabel: { color: "#FFFFFF", fontSize: 14 },
+  value: { color: "#FFFFFF", fontFamily: ui.title.fontFamily, fontSize: 35 },
+  taskHeader: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+  },
+  sectionTitle: { fontSize: 22, lineHeight: 30 },
+  link: { color: colors.accent },
+  list: {
+    backgroundColor: colors.white,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: colors.line,
+    overflow: "hidden",
+  },
+  taskRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 11,
+    paddingHorizontal: 12,
+    paddingVertical: 11,
+  },
+  rowBorder: { borderTopWidth: 1, borderColor: colors.line },
+  taskBar: { width: 3, height: 26, borderRadius: 2 },
+  taskCopy: { flex: 1, gap: 3 },
+  taskName: { color: colors.ink, fontSize: 14, fontWeight: "700" },
+  taskMeta: { color: colors.muted, fontSize: 12 },
+  pill: {
+    fontSize: 11,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: 20,
+  },
+  empty: { padding: 16, color: colors.muted },
+  heading: { color: colors.ink, fontSize: 17, fontWeight: "700" },
   row: { flexDirection: "row", flexWrap: "wrap", gap: 12 },
   stack: { gap: 12 },
-  card: { gap: 6, backgroundColor: "#fff", borderRadius: 12, padding: 16 },
+  card: {
+    gap: 6,
+    backgroundColor: colors.white,
+    borderRadius: 12,
+    padding: 16,
+  },
   input: {
     minHeight: 48,
     borderRadius: 10,
-    backgroundColor: "#fff",
+    backgroundColor: colors.white,
     paddingHorizontal: 12,
     fontSize: 16,
   },

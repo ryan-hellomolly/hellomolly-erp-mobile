@@ -1,8 +1,8 @@
-import { useCallback, useState } from "react";
+import Ionicons from "@expo/vector-icons/Ionicons";
+import { LinearGradient } from "expo-linear-gradient";
+import { useState } from "react";
 import {
-  ActivityIndicator,
-  KeyboardAvoidingView,
-  Platform,
+  Image,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -10,186 +10,320 @@ import {
   TextInput,
   View,
 } from "react-native";
-import { createAuthClient, type Account } from "./auth";
-import { Workspace } from "./Workspace";
+import { googleEnabled, passwordEnabled, useSession } from "./session";
+import { Action, Card, colors, ui } from "./theme";
 
-const api = createAuthClient(
-  process.env.EXPO_PUBLIC_ERP_URL || "http://localhost:3000",
-);
-type Session = { account: Account; accessToken: string; refreshToken: string };
-
-export default function App() {
+export default function Login() {
+  const { locale, setLocale, busy, google, password } = useSession();
+  const zh = locale === "zh-CN";
   const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [session, setSession] = useState<Session | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [secret, setSecret] = useState("");
+  const [developer, setDeveloper] = useState(false);
+  const [handoff, setHandoff] = useState(false);
   const [error, setError] = useState("");
-  const disabled = busy || (!session && (!email.trim() || !password));
-  const expireSession = useCallback(() => {
-    setSession(null);
-    setError("Your session expired. Please sign in again.");
-  }, []);
 
-  async function submit() {
-    if (disabled) return;
-    setBusy(true);
+  async function submit(action: () => Promise<void>) {
     setError("");
     try {
-      if (session) {
-        await api.logout(session.refreshToken);
-        setSession(null);
-      } else {
-        const credentials = await api.login(email.trim(), password);
-        const { user } = await api
-          .getAccount(credentials.accessToken)
-          .catch(async (failure) => {
-            await api.logout(credentials.refreshToken).catch(() => undefined);
-            throw failure;
-          });
-        setPassword("");
-        setSession({ account: user, ...credentials });
-      }
+      await action();
     } catch (failure) {
       const code = failure instanceof Error ? failure.message : "";
-      if (session) setError("Could not sign out. Please try again.");
-      else if (code === "SSO_REQUIRED")
-        setError("This account requires Google sign-in.");
-      else if (code === "HTTP_401") setError("Check your email and password.");
-      else if (code === "HTTP_429")
-        setError("Too many attempts. Try again later.");
-      else
+      if (code === "HTTP_401" || code === "SSO_FAILED") {
         setError(
-          "Could not verify your account. Check the ERP connection and try again.",
+          zh
+            ? "无法登录。请确认账号已获 ERP 授权。"
+            : "Sign-in was unsuccessful. Check that your account has ERP access.",
         );
+      } else {
+        setError(
+          zh
+            ? "暂时无法登录，请检查连接后重试。"
+            : "Could not sign in. Check the connection and try again.",
+        );
+      }
     } finally {
-      setBusy(false);
+      setSecret("");
     }
   }
 
-  if (session) {
+  if (handoff) {
     return (
-      <Workspace
-        api={api}
-        account={session.account}
-        token={session.accessToken}
-        onLogout={() => void submit()}
-        onExpired={expireSession}
-        busy={busy}
-        logoutError={error}
-      />
+      <View style={styles.handoff}>
+        <Pressable
+          style={styles.back}
+          accessibilityRole="button"
+          accessibilityLabel={zh ? "返回" : "Back"}
+          disabled={busy}
+          onPress={() => {
+            setHandoff(false);
+            setError("");
+          }}
+        >
+          <Ionicons name="chevron-back" size={23} color={colors.ink} />
+        </Pressable>
+        <ScrollView contentContainerStyle={styles.handoffInner}>
+          <View style={styles.shield}>
+            <Ionicons
+              name="shield-checkmark-outline"
+              size={70}
+              color={colors.accent}
+            />
+          </View>
+          <Text accessibilityRole="header" style={[ui.title, styles.center]}>
+            {zh ? "安全登录" : "Secure sign-in"}
+          </Text>
+          <Text style={[ui.body, styles.center]}>
+            {zh
+              ? "使用公司 Google 账号继续。"
+              : "Continue with your company Google account."}
+          </Text>
+          <Action
+            label={zh ? "打开 Google 登录" : "Open Google sign-in"}
+            busy={busy}
+            unavailable={!googleEnabled}
+            onPress={() => void submit(google)}
+          />
+          <Text style={[ui.body, styles.center]}>
+            {googleEnabled
+              ? zh
+                ? "仅限已获授权的 Hello Molly 公司账号。"
+                : "Use your authorised Hello Molly company account only."
+              : zh
+                ? "Google 登录需使用已配置的原生开发版。"
+                : "Google sign-in requires a configured native development build."}
+          </Text>
+          {error ? (
+            <Text accessibilityRole="alert" style={ui.error}>
+              {error}
+            </Text>
+          ) : null}
+        </ScrollView>
+      </View>
     );
   }
 
   return (
-    <KeyboardAvoidingView
-      style={styles.screen}
-      behavior={Platform.OS === "ios" ? "padding" : undefined}
+    <ScrollView
+      style={styles.page}
+      contentContainerStyle={styles.content}
+      keyboardShouldPersistTaps="handled"
+      automaticallyAdjustKeyboardInsets
     >
-      <ScrollView
-        contentContainerStyle={styles.content}
-        keyboardShouldPersistTaps="handled"
+      <View
+        style={styles.hero}
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
       >
-        <View style={styles.card}>
-          <Text style={styles.brand}>HELLO MOLLY</Text>
-          <Text accessibilityRole="header" style={styles.title}>
-            ERP sign-in
+        <Image
+          source={require("./assets/login-satin.png")}
+          style={styles.heroImage}
+          resizeMode="cover"
+        />
+        <LinearGradient
+          colors={["transparent", colors.paper]}
+          style={styles.fade}
+        />
+      </View>
+      <View style={styles.panel}>
+        <Text accessibilityLabel="Hello Molly" style={styles.wordmark}>
+          HELLO MOLLY
+        </Text>
+        <View style={styles.signature}>
+          <View style={styles.rule} />
+          <Text style={styles.kicker}>ERP WORKSPACE</Text>
+          <View style={styles.rule} />
+        </View>
+        <Text accessibilityRole="header" style={[ui.title, styles.headline]}>
+          {zh
+            ? "随时随地，\n进入你的工作台。"
+            : "Your workspace,\nwherever you are."}
+        </Text>
+        <Pressable
+          accessibilityRole="button"
+          style={styles.google}
+          onPress={() => {
+            setError("");
+            setHandoff(true);
+          }}
+        >
+          <Ionicons name="logo-google" size={24} color="#4285F4" />
+          <Text style={styles.googleLabel}>
+            {zh ? "使用 Google 登录" : "Continue with Google"}
           </Text>
-          <Text style={styles.label}>Email</Text>
-          <TextInput
-            style={styles.input}
-            accessibilityLabel="Email"
-            autoCapitalize="none"
-            autoCorrect={false}
-            autoComplete="email"
-            keyboardType="email-address"
-            editable={!busy}
-            value={email}
-            onChangeText={setEmail}
-          />
-          <Text style={styles.label}>Password</Text>
-          <TextInput
-            style={styles.input}
-            accessibilityLabel="Password"
-            secureTextEntry
-            autoComplete="current-password"
-            editable={!busy}
-            value={password}
-            onChangeText={setPassword}
-            onSubmitEditing={() => void submit()}
-          />
-          {error ? (
-            <Text accessibilityRole="alert" style={styles.error}>
-              {error}
-            </Text>
-          ) : null}
+        </Pressable>
+        <Text style={styles.note}>
+          {zh
+            ? "仅限已获授权的团队成员。"
+            : "For authorised team members only."}
+        </Text>
+        <View style={styles.languages}>
+          {(["en-AU", "zh-CN"] as const).map((choice) => (
+            <Pressable
+              key={choice}
+              accessibilityRole="button"
+              accessibilityState={{ selected: locale === choice }}
+              onPress={() => setLocale(choice)}
+              hitSlop={6}
+            >
+              <Text
+                style={[styles.language, locale === choice && styles.selected]}
+              >
+                {choice === "zh-CN" ? "中文" : "English"}
+              </Text>
+            </Pressable>
+          ))}
+        </View>
+        {passwordEnabled ? (
           <Pressable
             accessibilityRole="button"
-            accessibilityState={{ disabled, busy }}
-            disabled={disabled}
-            onPress={() => void submit()}
-            style={[styles.button, disabled && styles.disabled]}
+            onPress={() => setDeveloper(!developer)}
+            disabled={busy}
           >
-            {busy ? (
-              <ActivityIndicator color="#fff" />
-            ) : (
-              <Text style={styles.buttonText}>Sign in</Text>
-            )}
+            <Text style={styles.note}>
+              {developer
+                ? zh
+                  ? "收起测试登录"
+                  : "Hide test login"
+                : zh
+                  ? "本地测试登录"
+                  : "Local test login"}
+            </Text>
           </Pressable>
-        </View>
-      </ScrollView>
-    </KeyboardAvoidingView>
+        ) : null}
+        {developer ? (
+          <Card>
+            <TextInput
+              style={ui.input}
+              placeholder={zh ? "邮箱" : "Email"}
+              accessibilityLabel={zh ? "邮箱" : "Email"}
+              autoCapitalize="none"
+              keyboardType="email-address"
+              autoComplete="email"
+              value={email}
+              onChangeText={setEmail}
+              editable={!busy}
+            />
+            <TextInput
+              style={ui.input}
+              placeholder={zh ? "密码" : "Password"}
+              accessibilityLabel={zh ? "密码" : "Password"}
+              secureTextEntry
+              autoComplete="current-password"
+              value={secret}
+              onChangeText={setSecret}
+              editable={!busy}
+            />
+            <Action
+              label={zh ? "登录测试环境" : "Sign in to test ERP"}
+              busy={busy}
+              unavailable={!email.trim() || !secret}
+              onPress={() => void submit(() => password(email.trim(), secret))}
+            />
+          </Card>
+        ) : null}
+        {error ? (
+          <Text accessibilityRole="alert" style={ui.error}>
+            {error}
+          </Text>
+        ) : null}
+      </View>
+    </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: "#fbf4f1" },
-  content: { flexGrow: 1, justifyContent: "center", padding: 24 },
-  card: {
+  page: { flex: 1, backgroundColor: colors.paper },
+  content: { paddingBottom: 20 },
+  hero: {
     width: "100%",
-    maxWidth: 420,
+    aspectRatio: 1.16,
+    maxHeight: 385,
+    overflow: "hidden",
+  },
+  heroImage: { width: "100%", height: "100%" },
+  fade: { position: "absolute", bottom: 0, right: 0, left: 0, height: 77 },
+  panel: {
+    gap: 20,
+    width: "100%",
+    maxWidth: 480,
+    paddingHorizontal: 28,
     alignSelf: "center",
-    backgroundColor: "#fff",
-    borderWidth: 1,
-    borderColor: "#eddeda",
-    borderRadius: 24,
-    padding: 26,
   },
-  brand: {
-    color: "#913b55",
-    letterSpacing: 3,
+  wordmark: {
+    fontSize: 28,
+    letterSpacing: 5,
     fontWeight: "700",
-    fontSize: 12,
+    color: colors.ink,
+    textAlign: "center",
   },
-  title: {
-    color: "#251b20",
-    fontWeight: "700",
-    fontSize: 32,
-    marginTop: 12,
-    marginBottom: 24,
-  },
-  label: { color: "#352930", fontWeight: "600", marginBottom: 8 },
-  input: {
-    minHeight: 48,
-    borderWidth: 1,
-    borderColor: "#d9c9ce",
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    color: "#251b20",
-    fontSize: 16,
-    marginBottom: 16,
-  },
-  account: { gap: 4, marginBottom: 12 },
-  name: { fontWeight: "600", fontSize: 18, color: "#251b20" },
-  email: { color: "#57464e" },
-  error: { color: "#a31e42", marginBottom: 12 },
-  button: {
-    backgroundColor: "#913b55",
-    minHeight: 48,
-    borderRadius: 12,
+  signature: {
+    flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    marginTop: 8,
+    gap: 13,
   },
-  disabled: { opacity: 0.65 },
-  buttonText: { color: "#fff", fontWeight: "700" },
+  rule: { width: 40, height: 1, backgroundColor: colors.accent },
+  kicker: {
+    color: colors.ink,
+    letterSpacing: 3,
+    fontSize: 11,
+    fontWeight: "600",
+  },
+  headline: {
+    fontSize: 31,
+    lineHeight: 37,
+    textAlign: "center",
+    marginVertical: 6,
+  },
+  google: {
+    borderWidth: 1,
+    borderColor: "#827677",
+    borderRadius: 12,
+    minHeight: 52,
+    flexDirection: "row",
+    justifyContent: "center",
+    alignItems: "center",
+    gap: 12,
+  },
+  googleLabel: { color: colors.ink, fontSize: 16, fontWeight: "700" },
+  note: {
+    textAlign: "center",
+    color: colors.muted,
+    fontSize: 13,
+    lineHeight: 19,
+  },
+  languages: {
+    flexDirection: "row",
+    justifyContent: "center",
+    gap: 22,
+    marginTop: 10,
+  },
+  language: { color: colors.ink, paddingBottom: 7, fontSize: 14 },
+  selected: {
+    color: colors.accent,
+    borderBottomWidth: 1,
+    borderColor: colors.accent,
+    fontWeight: "700",
+  },
+  handoff: { flex: 1, backgroundColor: colors.paper },
+  handoffInner: {
+    flexGrow: 1,
+    justifyContent: "center",
+    width: "100%",
+    maxWidth: 480,
+    alignSelf: "center",
+    padding: 26,
+    gap: 24,
+  },
+  back: { zIndex: 1, position: "absolute", left: 22, top: 60, padding: 8 },
+  shield: {
+    alignSelf: "center",
+    width: 144,
+    height: 144,
+    borderRadius: 72,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: colors.tint,
+  },
+  center: { textAlign: "center" },
 });

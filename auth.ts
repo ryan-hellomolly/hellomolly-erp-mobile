@@ -1,4 +1,9 @@
-export type Account = { displayName: string; email: string; locale: string };
+export type Account = {
+  displayName: string;
+  email: string;
+  locale: string;
+  roleLabels?: { code: string; nameEn: string; nameZh: string }[];
+};
 type Order = {
   id: string;
   code: string;
@@ -39,7 +44,7 @@ export type Task = {
   planDate: string;
   bucket: "OVERDUE" | "TODAY" | "UPCOMING";
 };
-type Credentials = { accessToken: string; refreshToken: string };
+export type Credentials = { accessToken: string; refreshToken: string };
 
 export function createAuthClient(baseUrl: string) {
   async function request<T>(
@@ -68,6 +73,21 @@ export function createAuthClient(baseUrl: string) {
   }
 
   return {
+    startGoogle: (challenge: string) =>
+      request<{ authorizationUrl: string; state: string }>(
+        "/api/mobile/auth/google/start",
+        { challenge },
+      ),
+    exchangeGoogle: (code: string, verifier: string) =>
+      request<Credentials>("/api/mobile/auth/google/exchange", {
+        code,
+        verifier,
+      }),
+    refresh: (refreshToken: string) =>
+      request<{ accessToken: string; refreshToken: string | null }>(
+        "/api/mobile/auth/refresh",
+        { refreshToken },
+      ),
     scanSample: (code: string, accessToken: string) =>
       request<SampleResult>(
         `/api/sampling/scan?code=${encodeURIComponent(code)}`,
